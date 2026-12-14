@@ -52,7 +52,7 @@ RockCommerce.addComponent("RcCart", {
         if (data.success) {
           this.setData(data.cart);
           this.itemAdded(data.itemAdded);
-        } else throw new Error("Error adding item to cart");
+        } else throw new Error(data.error || "Error adding item to cart");
       })
       .catch((error) => {
         alert(error.message);

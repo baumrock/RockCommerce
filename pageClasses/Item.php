@@ -132,6 +132,7 @@ class Item extends Page
       'amount' => $this->amount(),
       'variation' => $this->variationString(),
       'variationTableData' => $this->variationTableData(),
+      'isBundle' => $this->isBundle(),
 
       // does it have a discounted price?
       'hasDiscount' => $this->hasDiscount(),
@@ -166,6 +167,16 @@ class Item extends Page
     return $this->discountPage = rockcommerce()
       ->discounts()
       ->getActiveDiscountPage($this->product());
+  }
+
+  /**
+   * Is this item a bundle?
+   * The components are listed in variationTableData() then.
+   */
+  public function isBundle(): bool
+  {
+    $product = $this->product();
+    return $product && $product->isProduct && $product->isBundle();
   }
 
   public function hasDiscount(): bool
@@ -287,6 +298,10 @@ class Item extends Page
    */
   public function variationTableData(): array
   {
+    // bundles: one row per component with its options
+    if ($this->isBundle()) {
+      return $this->product()->bundle()->tableData($this->variationString());
+    }
     return rockcommerce()->variationTableData(
       $this->variationString()
     );

@@ -69,6 +69,10 @@ class RockCommerce extends WireData implements Module, ConfigurableModule
   const template_variations = 'rockcommerce_variations';
   const template_variation = 'rockcommerce_variation';
 
+  // bundles (requires product variations)
+  const field_bundleitems = 'rockcommerce_bundleitems';
+  const field_bundleoptions = 'rockcommerce_bundleoptions';
+
   private $checkout = false;
 
   private $discounts;
@@ -1024,6 +1028,19 @@ class RockCommerce extends WireData implements Module, ConfigurableModule
     );
 
     $this->migrateVariations();
+    $this->migrateBundles();
+  }
+
+  /**
+   * Fields for product bundles
+   * Add the field rockcommerce_bundleitems to your product template
+   * to use bundles (see docs/bundles).
+   */
+  public function migrateBundles(): void
+  {
+    $rm = rockmigrations();
+    $rm->installModule('InputfieldRcBundleOptions');
+    $rm->runConfigMigrations(__DIR__ . '/RockMigrationsBundles', false);
   }
 
   public function migrateVariations(): void

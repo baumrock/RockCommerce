@@ -28,7 +28,12 @@ if (!$product) return $error;
 if (!$product->isProduct) return $error;
 
 // add the product to the cart
-$item = $cart->addItem($product, $amount, $variation);
+// bundles throw an exception for invalid combinations
+try {
+  $item = $cart->addItem($product, $amount, $variation);
+} catch (WireException $e) {
+  return ['error' => $e->getMessage()];
+}
 return [
   'success'   => 1,
   'cart'      => $cart->getJsonArray(),

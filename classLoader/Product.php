@@ -19,6 +19,9 @@ trait Product
 {
   public $isProduct = true;
 
+  /** @var Bundle|null|false */
+  private $rcBundle = null;
+
   public function _init(): void
   {
     wire()->addHookProperty('Page::variationRepeaterLabel', $this, 'variationRepeaterLabel');
@@ -35,6 +38,40 @@ trait Product
         ? Inputfield::collapsedHidden
         : Inputfield::collapsedNo;
     }
+
+    // bundles: show why the bundle is not buyable
+    $page = $event->object->getPage();
+    if ($page->isProduct && ($bundle = $page->bundle())) {
+      $f = $form->get(RockCommerce::field_bundleitems);
+      foreach ($bundle->problems() as $problem) {
+        $msg = "Bundle nicht kaufbar: $problem";
+        if ($f) $f->error($msg);
+        else $event->object->warning($msg);
+      }
+    }
+  }
+
+  /**
+   * Get the Bundle object of this product
+   * Returns false if the product is not a bundle.
+   */
+  public function bundle(): Bundle|false
+  {
+    if ($this->rcBundle !== null) return $this->rcBundle;
+    if (!$this->hasField(RockCommerce::field_bundleitems)) return $this->rcBundle = false;
+    // use unformatted value: formatted repeater items get outputformatting
+    // turned on, which breaks saving them in the page editor
+    $items = $this->getUnformatted(RockCommerce::field_bundleitems);
+    if (!$items || !$items->count()) return $this->rcBundle = false;
+    return $this->rcBundle = new Bundle($this);
+  }
+
+  /**
+   * Is this product a bundle (has items in rockcommerce_bundleitems)?
+   */
+  public function isBundle(): bool
+  {
+    return !!$this->bundle();
   }
 
   public function discountPage(): DiscountPage|false
@@ -59,6 +96,9 @@ trait Product
 
   public function ___priceNet($variationString = ''): Money
   {
+    // bundles: base price + surcharges defined in the bundle config
+    if ($bundle = $this->bundle()) return $bundle->priceNet($variationString);
+
     // get base price
     $price = $this->getFormatted(RockCommerce::field_net);
 

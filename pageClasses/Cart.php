@@ -32,7 +32,19 @@ class Cart extends Page
     }
     if (!$amount) $amount = 1;
     $product = rockcommerce()->getProduct($product);
+    if (!$product) throw new WireException('Not a valid product');
     $amount = rockcommerce()->normalizeProductAmount($product, $amount);
+
+    // bundles: only allowed combinations, fixed options are added
+    if ($bundle = $product->bundle()) {
+      if (!$bundle->isAvailable()) {
+        throw new WireException('This bundle is currently not available');
+      }
+      $variation = $bundle->normalizeVariation($variation);
+      if ($variation === false) {
+        throw new WireException('Invalid bundle configuration');
+      }
+    }
 
     // try to find existing item
     $item = $this->item($product, $variation);
