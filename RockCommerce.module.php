@@ -1049,29 +1049,40 @@ class RockCommerce extends WireData implements Module, ConfigurableModule
    */
   public function migrateBundles(): void
   {
-    $rm = rockmigrations();
-    $modules = wire()->modules;
-    if ($modules->isInstalled('InputfieldRcBundleOptions')) {
-      wire()->database->exec("DELETE FROM modules WHERE class='InputfieldRcBundleOptions'");
-      $modules->refresh();
-    }
+    // refresh() below boots migrations again, which call this method
+    static $running = false;
+    if ($running) return;
+    $running = true;
 
-    // drop the old repeater without loading its pages as BundleItem
-    $tpl = wire()->templates->get('repeater_rockcommerce_bundleitems');
-    if ($tpl && $tpl->id) {
-      $tpl->set('pageClass', 'RepeaterPage');
-      $tpl->save();
-    }
-    $rm->deleteField('rockcommerce_bundleitems');
-    $rm->deleteField('rockcommerce_bundleoptions');
+    try {
+      $rm = rockmigrations();
+      $modules = wire()->modules;
+      if ($modules->isInstalled('InputfieldRcBundleOptions')) {
+        wire()->database->exec("DELETE FROM modules WHERE class='InputfieldRcBundleOptions'");
+        // ProcessWire's Modules::refresh() runs migrations with no guard.
+        // RockMigrations sets noMigrate around its own refresh.
+        $rm->refresh();
+      }
 
-    $rm->installModule('InputfieldRcBundle');
-    $rm->runConfigMigrations(__DIR__ . '/RockMigrationsBundles', false);
+      // drop the old repeater without loading its pages as BundleItem
+      $tpl = wire()->templates->get('repeater_rockcommerce_bundleitems');
+      if ($tpl && $tpl->id) {
+        $tpl->set('pageClass', 'RepeaterPage');
+        $tpl->save();
+      }
+      $rm->deleteField('rockcommerce_bundleitems');
+      $rm->deleteField('rockcommerce_bundleoptions');
 
-    // the product template migration can run before this field exists
-    $productTpl = wire()->templates->get('product');
-    if ($productTpl && $productTpl->id) {
-      $rm->addFieldToTemplate(self::field_bundle, 'product', self::field_variations);
+      $rm->installModule('InputfieldRcBundle');
+      $rm->runConfigMigrations(__DIR__ . '/RockMigrationsBundles', false);
+
+      // the product template migration can run before this field exists
+      $productTpl = wire()->templates->get('product');
+      if ($productTpl && $productTpl->id) {
+        $rm->addFieldToTemplate(self::field_bundle, 'product', self::field_variations);
+      }
+    } finally {
+      $running = false;
     }
   }
 
