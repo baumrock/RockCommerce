@@ -6,35 +6,49 @@ Bundles build on [product variations](../product-variations/): for every compone
 
 ## Setup
 
-The fields are created automatically on install/migrate:
+The field is created automatically on install/migrate:
 
-- `rockcommerce_bundleitems` – repeater with the components of the bundle
-- `rockcommerce_bundleoptions` – allowed options of one component (inside the repeater)
+- `rockcommerce_bundle` – JSON, edited with an Alpine inputfield (product, amount, allowed options)
 
-Add `rockcommerce_bundleitems` to your product template:
+Add `rockcommerce_bundle` to your product template:
 
 ```php
 rockmigrations()->addFieldToTemplate(
-  RockCommerce::field_bundleitems,
+  RockCommerce::field_bundle,
   'product',
   RockCommerce::field_variations, // insert after
 );
 ```
 
-Any product that has items in this field is a bundle (`$product->isBundle()`).
+Any product that has components in this field is a bundle (`$product->isBundle()`).
 
 ## Configuring a bundle
 
 1. Create a regular product page and set its net price (`rockcommerce_net`). This is the **base package price**.
-2. Add a component for every product of the bundle (product + amount). Save the page.
+2. Add a component for every product of the bundle. Search for the product in the card. Its variations load immediately, without saving the page. Set the amount.
 3. For every variation of the component, tick the allowed options:
    - **one** option allowed → the option is fixed (eg "short shaft")
    - **several** options allowed → the customer chooses one of them
-   - **no** option allowed → the variation is not part of the bundle. This is only allowed for variations with no minimum (`min` empty or 0), otherwise the bundle is not buyable and the page editor shows an error.
-4. Optionally set per option:
+   - **no** option allowed → the variation is not part of the bundle. This is only allowed for variations with no minimum (`min` empty or 0), otherwise the bundle is not buyable. The editor shows a warning. The page can still be saved.
+4. Optionally set per allowed option:
    - **Surcharge** (net) that is added to the base package price
    - **Label** that is shown instead of the option title (eg "M – day trip")
-   - **Image number** (1-based) of the bundle's images to show for this option
+   - **Image**: click a thumbnail of the bundle product's saved gallery. The value stored is the 1-based image index. New uploads show up after the page is saved.
+
+Thumbnails come from `RockCommerce::bundleEditorImages()`. The default is an empty list. Hook it and return the same images, in the same order, that the storefront uses:
+
+```php
+$wire->addHookAfter('RockCommerce::bundleEditorImages', function (HookEvent $event) {
+  $page = $event->arguments(0);
+  $pics = $page->images; // your gallery field
+  $out = [];
+  $n = 1;
+  foreach ($pics ?: [] as $img) {
+    $out[] = ['n' => $n++, 'url' => $img->height(72)->url];
+  }
+  $event->return = $out;
+});
+```
 
 The price of a bundle is `base price + surcharges of all chosen options`. Percentage discounts (discount pages) apply to bundles just like to any other product when the bundle page is selected.
 

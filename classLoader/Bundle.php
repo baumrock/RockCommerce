@@ -2,6 +2,7 @@
 
 namespace RockCommerce;
 
+use ProcessWire\NullPage;
 use ProcessWire\Page;
 use ProcessWire\RockCommerce;
 use ProcessWire\Wire;
@@ -11,7 +12,7 @@ use function ProcessWire\rockcommerce;
 use function ProcessWire\rockmoney;
 
 /**
- * Bundle logic of a product that has items in rockcommerce_bundleitems
+ * Bundle logic of a product that has components in rockcommerce_bundle
  *
  * A bundle is sold as ONE cart item. Its variation string uses the same
  * format as regular variations ("pvID:optID-pvID:optID") but the keys are
@@ -42,20 +43,30 @@ class Bundle extends Wire
   }
 
   /**
-   * All component items with a valid product
+   * Component items in editor order
    * @return BundleItem[]
    */
   public function items(): array
   {
     if ($this->items !== null) return $this->items;
+    $raw = json_decode((string)$this->product->getUnformatted(RockCommerce::field_bundle), true);
     $items = [];
-    // unformatted: see Product::bundle()
-    $field = $this->product->getUnformatted(RockCommerce::field_bundleitems);
-    foreach ($field ?: [] as $item) {
-      if (!$item instanceof BundleItem) continue;
-      if ($item->isUnpublished() || $item->isHidden()) continue;
-      if (!$item->product()) continue;
-      $items[] = $item;
+    if (is_array($raw)) {
+      foreach (array_values($raw) as $i => $row) {
+        if (!is_array($row)) continue;
+        $pid = (int)($row['product'] ?? 0);
+        if ($pid < 1) continue;
+        $page = $this->wire->pages->get($pid);
+        $product = ($page instanceof Page && $page->id && !empty($page->isProduct)) ? $page : new NullPage();
+        $config = $row['options'] ?? [];
+        if (!is_array($config)) $config = [];
+        $items[] = new BundleItem(
+          id: $i,
+          component: $product instanceof NullPage ? null : $product,
+          amount: max(1, (int)($row['amount'] ?? 1)),
+          optionConfig: $config,
+        );
+      }
     }
     return $this->items = $items;
   }
@@ -161,7 +172,7 @@ class Bundle extends Wire
       'variation' => $this->stringFromOptions($options),
       'choices' => $choices,
       'options' => $options,
-      'label' => implode(' · ', array_map(fn($o) => $o->label(), $choices)),
+      'label' => implode(' · ', array_map(fn($o) => $this->plain($o->label()), $choices)),
       'image' => $image,
       'net' => $net,
       'regularNet' => $regular,
@@ -281,6 +292,10 @@ class Bundle extends Wire
     $used = [];
     foreach ($this->items() as $item) {
       $product = $item->product();
+      if (!$product) {
+        $problems[] = "A component points at a product that no longer exists";
+        continue;
+      }
       if (in_array($product->id, $used)) {
         $problems[] = "{$product->title} is used twice - use the amount field instead";
       }
@@ -288,7 +303,7 @@ class Bundle extends Wire
       if ($product->id === $this->product->id) {
         $problems[] = "A bundle can not contain itself";
       }
-      if ($product->getUnformatted(RockCommerce::field_bundleitems)?->count()) {
+      if ($product->isBundle()) {
         $problems[] = "{$product->title}: bundles can not contain other bundles";
       }
       if ($this->isSold($product)) $problems[] = "{$product->title} is sold out";
@@ -361,17 +376,30 @@ class Bundle extends Wire
     $options = $this->optionsFromString((string)$variation) ?: [];
     $rows = [];
     foreach ($this->items() as $item) {
+      $product = $item->product();
       $opts = [];
       foreach ($options as $o) {
         if ($o->item->id !== $item->id) continue;
-        $opts[] = $o->variation->title() . ": " . $o->title();
+        $opts[] = $this->plain($o->variation->title()) . ": " . $this->plain($o->label());
       }
+      $name = $product
+        ? $this->plain($product->getUnformatted('title'))
+        : 'Produkt nicht verfügbar';
       $rows[] = [
-        'variation' => $item->amount() . "× " . $item->product()->title,
+        'variation' => $item->amount() . "× " . $name,
         'options' => $opts,
       ];
     }
     return $rows;
+  }
+
+  /**
+   * Plain text for templates that escape on output.
+   * Page titles are entity-encoded by TextformatterEntities.
+   */
+  protected function plain(mixed $value): string
+  {
+    return $this->wire()->sanitizer->unentities(trim((string)$value));
   }
 
   /**

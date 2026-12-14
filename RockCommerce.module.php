@@ -70,8 +70,7 @@ class RockCommerce extends WireData implements Module, ConfigurableModule
   const template_variation = 'rockcommerce_variation';
 
   // bundles (requires product variations)
-  const field_bundleitems = 'rockcommerce_bundleitems';
-  const field_bundleoptions = 'rockcommerce_bundleoptions';
+  const field_bundle = 'rockcommerce_bundle';
 
   private $checkout = false;
 
@@ -1032,15 +1031,46 @@ class RockCommerce extends WireData implements Module, ConfigurableModule
   }
 
   /**
-   * Fields for product bundles
-   * Add the field rockcommerce_bundleitems to your product template
-   * to use bundles (see docs/bundles).
+   * Images shown in the bundle editor, in the same order the storefront uses.
+   * One entry: ['n' => 1, 'url' => '...']. Hook this to supply the gallery.
+   * @return array<int, array{n:int, url:string}>
+   */
+  public function ___bundleEditorImages(Page $page): array
+  {
+    return [];
+  }
+
+  /**
+   * Field for product bundles.
+   * Add rockcommerce_bundle to your product template to use bundles
+   * (see docs/bundles).
    */
   public function migrateBundles(): void
   {
     $rm = rockmigrations();
-    $rm->installModule('InputfieldRcBundleOptions');
+    $modules = wire()->modules;
+    if ($modules->isInstalled('InputfieldRcBundleOptions')) {
+      wire()->database->exec("DELETE FROM modules WHERE class='InputfieldRcBundleOptions'");
+      $modules->refresh();
+    }
+
+    // drop the old repeater without loading its pages as BundleItem
+    $tpl = wire()->templates->get('repeater_rockcommerce_bundleitems');
+    if ($tpl && $tpl->id) {
+      $tpl->set('pageClass', 'RepeaterPage');
+      $tpl->save();
+    }
+    $rm->deleteField('rockcommerce_bundleitems');
+    $rm->deleteField('rockcommerce_bundleoptions');
+
+    $rm->installModule('InputfieldRcBundle');
     $rm->runConfigMigrations(__DIR__ . '/RockMigrationsBundles', false);
+
+    // the product template migration can run before this field exists
+    $productTpl = wire()->templates->get('product');
+    if ($productTpl && $productTpl->id) {
+      $rm->addFieldToTemplate(self::field_bundle, 'product', self::field_variations);
+    }
   }
 
   public function migrateVariations(): void

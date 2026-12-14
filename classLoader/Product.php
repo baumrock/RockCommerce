@@ -39,16 +39,6 @@ trait Product
         : Inputfield::collapsedNo;
     }
 
-    // bundles: show why the bundle is not buyable
-    $page = $event->object->getPage();
-    if ($page->isProduct && ($bundle = $page->bundle())) {
-      $f = $form->get(RockCommerce::field_bundleitems);
-      foreach ($bundle->problems() as $problem) {
-        $msg = "Bundle nicht kaufbar: $problem";
-        if ($f) $f->error($msg);
-        else $event->object->warning($msg);
-      }
-    }
   }
 
   /**
@@ -58,16 +48,16 @@ trait Product
   public function bundle(): Bundle|false
   {
     if ($this->rcBundle !== null) return $this->rcBundle;
-    if (!$this->hasField(RockCommerce::field_bundleitems)) return $this->rcBundle = false;
-    // use unformatted value: formatted repeater items get outputformatting
-    // turned on, which breaks saving them in the page editor
-    $items = $this->getUnformatted(RockCommerce::field_bundleitems);
-    if (!$items || !$items->count()) return $this->rcBundle = false;
+    if (!$this->hasField(RockCommerce::field_bundle)) return $this->rcBundle = false;
+    $raw = trim((string)$this->getUnformatted(RockCommerce::field_bundle));
+    if ($raw === '' || $raw === '[]') return $this->rcBundle = false;
+    $data = json_decode($raw, true);
+    if (!is_array($data) || !count($data)) return $this->rcBundle = false;
     return $this->rcBundle = new Bundle($this);
   }
 
   /**
-   * Is this product a bundle (has items in rockcommerce_bundleitems)?
+   * Is this product a bundle (has components in rockcommerce_bundle)?
    */
   public function isBundle(): bool
   {

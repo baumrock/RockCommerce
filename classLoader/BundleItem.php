@@ -2,19 +2,17 @@
 
 namespace RockCommerce;
 
-use ProcessWire\HookEvent;
 use ProcessWire\Page;
-use ProcessWire\RepeaterPage;
 use ProcessWire\RockCommerce;
+use ProcessWire\Wire;
 use RockMoney\Money;
 
 use function ProcessWire\rockmoney;
-use function ProcessWire\wire;
 
 /**
- * One component of a bundle (repeater item of rockcommerce_bundleitems)
+ * One component of a bundle, read from the bundle JSON on the product.
  *
- * Allowed options are stored as JSON in rockcommerce_bundleoptions:
+ * Allowed options:
  * {
  *   "<productVariationID>": {
  *     "<optionID>": {"price": "100", "label": "M", "image": 2}
@@ -23,33 +21,28 @@ use function ProcessWire\wire;
  * Every option listed is allowed. price is the surcharge on top of the
  * bundle's base price, label and image are optional display overrides.
  */
-class BundleItem extends RepeaterPage
+class BundleItem extends Wire
 {
-  const field = RockCommerce::field_bundleitems;
-
-  public function init(): void
-  {
-    wire()->addHookProperty('Page::bundleItemLabel', function (HookEvent $event) {
-      $item = $event->object;
-      if (!$item instanceof self) return;
-      $product = $item->product();
-      if (!$product) return $event->return = 'Neue Komponente';
-      $event->return = $item->amount() . "× " . $product->title;
-    });
+  public function __construct(
+    public int $id,
+    private ?Page $component,
+    private int $amount,
+    private array $optionConfig,
+  ) {
+    parent::__construct();
   }
 
   public function amount(): int
   {
-    return max(1, (int)$this->getFormatted(RockCommerce::field_amount));
+    return max(1, $this->amount);
   }
 
   /**
-   * Raw option config from the JSON field
+   * Raw option config from the JSON
    */
   public function config(): array
   {
-    $json = json_decode((string)$this->getUnformatted(RockCommerce::field_bundleoptions), true);
-    return is_array($json) ? $json : [];
+    return $this->optionConfig;
   }
 
   /**
@@ -70,7 +63,7 @@ class BundleItem extends RepeaterPage
     if (!$product) return [];
     $config = $this->config();
     $groups = [];
-    foreach ($product->variations() as $variation) {
+    foreach ($product->variations() ?: [] as $variation) {
       if (!$variation instanceof ProductVariation) continue;
       $allowed = $config[$variation->id] ?? [];
       if (!is_array($allowed)) $allowed = [];
@@ -103,9 +96,9 @@ class BundleItem extends RepeaterPage
 
   public function product(): Page|false
   {
-    $p = $this->getFormatted(RockCommerce::field_product);
+    $p = $this->component;
     if (!$p instanceof Page || !$p->id) return false;
-    if (!$p->isProduct) return false;
+    if (empty($p->isProduct)) return false;
     return $p;
   }
 
