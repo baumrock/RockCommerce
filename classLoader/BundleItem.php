@@ -20,6 +20,8 @@ use function ProcessWire\rockmoney;
  * }
  * Every option listed is allowed. price is the surcharge on top of the
  * bundle's base price, label and image are optional display overrides.
+ *
+ * Optional shop headings of choice groups: {"<productVariationID>": "Farbe Fender"}
  */
 class BundleItem extends Wire
 {
@@ -28,6 +30,7 @@ class BundleItem extends Wire
     private ?Page $component,
     private int $amount,
     private array $optionConfig,
+    private array $labels = [],
   ) {
     parent::__construct();
   }
@@ -54,6 +57,7 @@ class BundleItem extends Wire
    *   'variation' => ProductVariation,
    *   'required' => bool (minoptions > 0),
    *   'configured' => int (number of allowed options in the config),
+   *   'label' => string (custom shop heading of this group or empty),
    *   'options' => [optionID => BundleOption],  // allowed + still offered
    * ]
    */
@@ -90,6 +94,7 @@ class BundleItem extends Wire
         'variation' => $variation,
         'required' => $variation->minoptions() > 0,
         'configured' => count($allowed),
+        'label' => trim((string)($this->labels[$variation->id] ?? '')),
         'options' => $options,
       ];
     }

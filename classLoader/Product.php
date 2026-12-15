@@ -52,8 +52,7 @@ trait Product
     if (!$this->hasField(RockCommerce::field_bundle)) return $this->rcBundle = false;
     $raw = trim((string)$this->getUnformatted(RockCommerce::field_bundle));
     if ($raw === '' || $raw === '[]') return $this->rcBundle = false;
-    $data = json_decode($raw, true);
-    if (!is_array($data) || !count($data)) return $this->rcBundle = false;
+    if (!count(BundleEditor::decode($raw))) return $this->rcBundle = false;
     return $this->rcBundle = new Bundle($this);
   }
 

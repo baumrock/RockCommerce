@@ -8,7 +8,8 @@ use RockCommerce\BundleEditor;
  * Alpine editor for RockCommerce bundles
  *
  * Stores JSON:
- * [{"product":123,"amount":1,"options":{"<variationID>":{"<optionID>":{"price":"","label":"","image":0}}}}]
+ * [{"product":123,"amount":1,"options":{"<variationID>":{"<optionID>":{"price":"","label":"","image":0}}},"labels":{"<variationID>":"Farbe Fender"}}]
+ * labels are the shop headings of choice groups (optional, only set ones)
  *
  * @author Bernhard Baumrock
  * @license COMMERCIAL DO NOT DISTRIBUTE
@@ -39,8 +40,9 @@ class InputfieldRcBundle extends InputfieldTextarea
     }
 
     $name = $this->wire->sanitizer->entities($this->attr('name'));
-    $raw = json_decode((string)$page->getUnformatted(RockCommerce::field_bundle), true);
-    $value = $this->wire->sanitizer->entities(BundleEditor::encode(is_array($raw) ? $raw : []));
+    $value = $this->wire->sanitizer->entities(
+      BundleEditor::encode(BundleEditor::decode($page->getUnformatted(RockCommerce::field_bundle))),
+    );
     $state = json_encode(
       BundleEditor::state($page),
       JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
@@ -115,6 +117,8 @@ class InputfieldRcBundle extends InputfieldTextarea
     .rc-add { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid #d9d9d9; background: #fff; color: #333; font-size: 13px; font-weight: 500; cursor: pointer; }
     .rc-add:hover { border-color: #bbb; background: #fafafa; }
     .rc-empty { border: 1px dashed #ddd; border-radius: 8px; padding: 16px; margin: 0 0 10px; color: #777; font-size: 13px; text-align: center; }
+    .rc-group-label { margin: 0 0 8px; }
+    .rc-group-label .rc-hint { margin: 4px 0 0; }
     @media (max-width: 720px) {
       .rc-head { flex-wrap: wrap; }
       .rc-title { flex-basis: calc(100% - 32px); }
@@ -175,6 +179,13 @@ class InputfieldRcBundle extends InputfieldTextarea
               <div class="rc-var-title" x-text="variation.title"></div>
               <span class="rc-pill" :class="'is-' + status(item, variation).tone" :title="status(item, variation).hint" x-text="status(item, variation).label"></span>
             </div>
+            <div class="rc-group-label" x-show="choiceCount(item, variation) > 1">
+              <label class="rc-field">
+                <span>Bezeichnung der Auswahl</span>
+                <input class="uk-input uk-form-small" type="text" maxlength="120" :placeholder="variation.title" x-model="item.labels[variation.id]">
+              </label>
+              <p class="rc-hint">Überschrift dieses Auswahlfelds im Shop. Leer = Titel der Variation.</p>
+            </div>
             <template x-for="opt in variation.options" :key="opt.id">
               <div>
                 <label class="rc-opt">
@@ -231,8 +242,7 @@ HTML;
     if (!$input->offsetExists($name)) return $this;
     $posted = (string)$input->get($name);
     if ($posted !== '' && !is_array(json_decode($posted, true))) return $this;
-    $rows = $posted === '' ? [] : json_decode($posted, true);
-    $json = BundleEditor::encode(is_array($rows) ? $rows : []);
+    $json = BundleEditor::encode(BundleEditor::decode($posted));
     if ($json !== (string)$this->value) {
       $this->value = $json;
       $this->trackChange('value');

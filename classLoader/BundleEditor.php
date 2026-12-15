@@ -15,14 +15,25 @@ use function ProcessWire\wire;
 class BundleEditor extends Wire
 {
   /**
+   * Component rows of the stored JSON
+   * (a list; an {items: [...]} object is read as well)
+   */
+  public static function decode(mixed $raw): array
+  {
+    if (is_string($raw)) $raw = json_decode($raw, true);
+    if (!is_array($raw)) return [];
+    if (!array_is_list($raw)) $raw = $raw['items'] ?? [];
+    return is_array($raw) ? array_values($raw) : [];
+  }
+
+  /**
    * Alpine state for the product being edited
    */
   public static function state(Page $page): array
   {
-    $raw = json_decode((string)$page->getUnformatted(RockCommerce::field_bundle), true);
     $items = [];
     $seq = 0;
-    foreach (is_array($raw) ? array_values($raw) : [] as $row) {
+    foreach (self::decode($page->getUnformatted(RockCommerce::field_bundle)) as $row) {
       if (!is_array($row)) continue;
       $pid = (int)($row['product'] ?? 0);
       if ($pid < 1) continue;
@@ -34,6 +45,7 @@ class BundleEditor extends Wire
         'product' => $pid,
         'amount' => max(1, (int)($row['amount'] ?? 1)),
         'options' => self::optionObject($row['options'] ?? []),
+        'labels' => self::labelObject($row['labels'] ?? []),
         'detail' => $detail,
         'missing' => $detail === null,
         'query' => '',
@@ -101,6 +113,18 @@ class BundleEditor extends Wire
         'amount' => max(1, (int)($row['amount'] ?? 1)),
         'options' => $options ? $options : new \stdClass(),
       ];
+      // shop heading per choice group, only for groups that are in the bundle
+      $labels = [];
+      $rawLabels = $row['labels'] ?? [];
+      if (!is_array($rawLabels)) $rawLabels = [];
+      foreach ($rawLabels as $varID => $text) {
+        $varID = (int)$varID;
+        $text = wire()->sanitizer->text((string)$text);
+        if ($varID < 1 || $text === '' || !isset($options[(string)$varID])) continue;
+        $labels[(string)$varID] = $text;
+      }
+      ksort($labels, SORT_NUMERIC);
+      if ($labels) $clean[array_key_last($clean)]['labels'] = $labels;
     }
     return $clean;
   }
@@ -173,6 +197,20 @@ class BundleEditor extends Wire
   protected static function plain(mixed $value): string
   {
     return wire()->sanitizer->unentities(trim((string)$value));
+  }
+
+  /**
+   * Label map as JSON object (never []) so the editor can add keys
+   */
+  protected static function labelObject(mixed $labels): array|\stdClass
+  {
+    if (!is_array($labels)) return new \stdClass();
+    $out = [];
+    foreach ($labels as $varID => $text) {
+      if ((int)$varID < 1) continue;
+      $out[(string)(int)$varID] = wire()->sanitizer->text((string)$text);
+    }
+    return $out ?: new \stdClass();
   }
 
   /**

@@ -49,24 +49,25 @@ class Bundle extends Wire
   public function items(): array
   {
     if ($this->items !== null) return $this->items;
-    $raw = json_decode((string)$this->product->getUnformatted(RockCommerce::field_bundle), true);
+    $rows = BundleEditor::decode($this->product->getUnformatted(RockCommerce::field_bundle));
     $items = [];
-    if (is_array($raw)) {
-      foreach (array_values($raw) as $i => $row) {
-        if (!is_array($row)) continue;
-        $pid = (int)($row['product'] ?? 0);
-        if ($pid < 1) continue;
-        $page = $this->wire->pages->get($pid);
-        $product = ($page instanceof Page && $page->id && !empty($page->isProduct)) ? $page : new NullPage();
-        $config = $row['options'] ?? [];
-        if (!is_array($config)) $config = [];
-        $items[] = new BundleItem(
-          id: $i,
-          component: $product instanceof NullPage ? null : $product,
-          amount: max(1, (int)($row['amount'] ?? 1)),
-          optionConfig: $config,
-        );
-      }
+    foreach ($rows as $i => $row) {
+      if (!is_array($row)) continue;
+      $pid = (int)($row['product'] ?? 0);
+      if ($pid < 1) continue;
+      $page = $this->wire->pages->get($pid);
+      $product = ($page instanceof Page && $page->id && !empty($page->isProduct)) ? $page : new NullPage();
+      $config = $row['options'] ?? [];
+      if (!is_array($config)) $config = [];
+      $labels = $row['labels'] ?? [];
+      if (!is_array($labels)) $labels = [];
+      $items[] = new BundleItem(
+        id: $i,
+        component: $product instanceof NullPage ? null : $product,
+        amount: max(1, (int)($row['amount'] ?? 1)),
+        optionConfig: $config,
+        labels: $labels,
+      );
     }
     return $this->items = $items;
   }
@@ -99,6 +100,26 @@ class Bundle extends Wire
       $this->groups(),
       fn($g) => count($g['options']) > 1,
     ));
+  }
+
+  /**
+   * Shop heading of a choice group (custom label or variation title)
+   */
+  public function groupLabel(array $group): string
+  {
+    return $this->plain($group['label'] ?: $group['variation']->title());
+  }
+
+  /**
+   * Canonical variation string for the given choices
+   * $picks: [variationID => optionID] of the choice groups,
+   * fixed groups are added automatically. Returns false if invalid.
+   */
+  public function variationFromPicks(array $picks): string|false
+  {
+    $parts = [];
+    foreach ($picks as $varID => $optID) $parts[] = (int)$varID . ':' . (int)$optID;
+    return $this->normalizeVariation(implode('-', $parts));
   }
 
   /**
