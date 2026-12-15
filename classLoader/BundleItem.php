@@ -73,6 +73,8 @@ class BundleItem extends Wire
       foreach ($variation->options() ?: [] as $opt) {
         $id = $opt->option->id;
         if (!array_key_exists($id, $allowed)) continue;
+        // drop options marked unavailable on the component product
+        if ($opt->isUnavailable()) continue;
         $conf = is_array($allowed[$id]) ? $allowed[$id] : [];
         $options[$id] = new BundleOption(
           item: $this,

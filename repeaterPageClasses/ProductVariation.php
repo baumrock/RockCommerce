@@ -60,6 +60,18 @@ class ProductVariation extends RepeaterPage
   }
 
   /**
+   * First buyable option (skips options marked unavailable on this product)
+   */
+  public function defaultOption(): ?VariationOption
+  {
+    foreach ($this->options() ?: [] as $opt) {
+      if ($opt->isUnavailable()) continue;
+      return $opt;
+    }
+    return null;
+  }
+
+  /**
    * AlpineJS data attributes
    * @return string
    */

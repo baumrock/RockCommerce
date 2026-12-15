@@ -9,6 +9,7 @@ use ProcessWire\Page;
 use ProcessWire\RepeaterPageArray;
 use ProcessWire\RockCommerce;
 use ProcessWire\WireData;
+use ProcessWire\WireException;
 use RockGrid\RockGridField;
 use RockMoney\Money;
 
@@ -204,5 +205,27 @@ trait Product
   public function variations(): RepeaterPageArray|array
   {
     return $this->getFormatted(RockCommerce::field_variations) ?: [];
+  }
+
+  /**
+   * Throw if the variation string picks an option marked unavailable
+   * on this product ("derzeit nicht verfügbar").
+   */
+  public function assertVariationBuyable(?string $variation = null): void
+  {
+    if (!$variation) return;
+    $chosen = rockcommerce()->variationArray($variation);
+    if (!$chosen) return;
+    foreach ($this->variations() as $productVariation) {
+      if (!$productVariation instanceof ProductVariation) continue;
+      $picked = $chosen[$productVariation->id] ?? [];
+      if (!$picked) continue;
+      foreach ($productVariation->options() ?: [] as $opt) {
+        if (!in_array($opt->option->id, $picked, true)) continue;
+        if ($opt->isUnavailable()) {
+          throw new WireException('Diese Option ist derzeit nicht verfügbar');
+        }
+      }
+    }
   }
 }

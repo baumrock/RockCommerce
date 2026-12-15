@@ -39,12 +39,18 @@ class VariationOption extends WireData
    * AlpineJS Attributes
    * @return string
    */
+  public function isUnavailable(): bool
+  {
+    return (bool)$this->unavailable;
+  }
+
   public function rcAttributes(): string
   {
+    $unavailable = $this->isUnavailable() ? "\n      rc-unavailable=1" : '';
     return rockcommerce()->attrs('RcVariationOption', "
       rc-pid='{$this->option}'
       rc-price='{$this->price->getFloat()}'
-      rc-image='{$this->image}'
+      rc-image='{$this->image}'$unavailable
     ");
   }
 
@@ -61,6 +67,13 @@ class VariationOption extends WireData
     $this->image = '';
     $images = $data->images ?: [];
     if (array_key_exists($id, $images)) $this->image = $images[$id];
+
+    // currently unavailable for this product only
+    $this->unavailable = false;
+    $unavailable = $data->unavailable ?: [];
+    if (is_array($unavailable) && !empty($unavailable[$id])) {
+      $this->unavailable = true;
+    }
   }
 
   public function __debugInfo(): array
@@ -71,6 +84,7 @@ class VariationOption extends WireData
       'price' => $this->price,
       'title' => $this->title,
       'image' => $this->image,
+      'unavailable' => $this->isUnavailable(),
     ];
   }
 }

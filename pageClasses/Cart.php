@@ -44,6 +44,9 @@ class Cart extends Page
       if ($variation === false) {
         throw new WireException('Invalid bundle configuration');
       }
+    } else {
+      // regular products: block options marked "derzeit nicht verfügbar"
+      $product->assertVariationBuyable($variation);
     }
 
     // try to find existing item

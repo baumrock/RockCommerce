@@ -4,6 +4,10 @@ document.addEventListener("RockGrid:init", (e) => {
   // do everything below only for this specific grid
   if (grid.name !== "RockCommerce-ProductVariations") return;
 
+  // snapshot before RockGrid selectRow (same dataProcessed) can wipe sleep
+  let unavailableFlags = { ...(grid.sleepValue.unavailable || {}) };
+  let unavailableReady = false;
+
   // initialize table
   let table = grid.tabulator({
     // ajax
@@ -14,6 +18,14 @@ document.addEventListener("RockGrid:init", (e) => {
         "X-Requested-With": "XMLHttpRequest",
         "Content-type": "application/json; charset=utf-8",
       },
+    },
+    // bake flags into row data so the first paint already shows ticks
+    ajaxResponse: function (url, params, response) {
+      const rows = Array.isArray(response) ? response : response?.data || [];
+      return rows.map((row) => ({
+        ...row,
+        unavailable: !!(unavailableFlags[row.id] || unavailableFlags[String(row.id)]),
+      }));
     },
 
     layout: "fitData",
@@ -73,7 +85,6 @@ document.addEventListener("RockGrid:init", (e) => {
         width: 100,
         hozAlign: "right",
       });
-
       defs.forEach((col, i) => {
         if (col.field == "id" || col.field == "varID") {
           col.visible = false;
@@ -99,8 +110,33 @@ document.addEventListener("RockGrid:init", (e) => {
               "<i class='fa fa-comment-o' title='" + value + "' uk-tooltip></i>"
             );
           };
+        } else if (col.field == "unavailable") {
+          col.title = "nicht verfügbar";
+          col.width = 120;
+          col.hozAlign = "center";
+          col.headerSort = false;
+          // click toggles via cellClick below
+          col.formatter = (cell) => {
+            if (!cell.getValue()) return "";
+            return "<span class='uk-text-warning' title='nicht verfügbar'>✓</span>";
+          };
         }
       });
+
+      // column is missing when no option is flagged yet — add it after image
+      if (!defs.some((col) => col.field === "unavailable")) {
+        defs = grid.addAfter(defs, "image", {
+          field: "unavailable",
+          title: "nicht verfügbar",
+          width: 120,
+          hozAlign: "center",
+          headerSort: false,
+          formatter: (cell) => {
+            if (!cell.getValue()) return "";
+            return "<span class='uk-text-warning' title='nicht verfügbar'>✓</span>";
+          },
+        });
+      }
 
       return defs;
     },
@@ -123,6 +159,30 @@ document.addEventListener("RockGrid:init", (e) => {
     });
     grid.sleep("images", numbers);
   };
+
+  // currently unavailable (per product, selected options only)
+  const sleepUnavailable = () => {
+    const flags = {};
+    table.getSelectedRows().forEach((row) => {
+      if (!row.getData().unavailable) return;
+      flags[row.getData().id] = true;
+    });
+    unavailableFlags = flags;
+    grid.sleep("unavailable", flags);
+  };
+
+  const applyUnavailable = () => {
+    for (let [id, flag] of Object.entries(unavailableFlags)) {
+      if (!flag) continue;
+      try {
+        table.updateRow(id, { unavailable: true });
+      } catch (e) {}
+    }
+    // keep textarea in sync if rowSelectionChanged emptied sleep too early
+    grid.sleep("unavailable", unavailableFlags);
+    table.redraw(true);
+  };
+
   table.on("cellClick", (e, cell) => {
     const a = e.target.closest(".rc-add-image-numbers");
     if (!a) return;
@@ -162,6 +222,17 @@ document.addEventListener("RockGrid:init", (e) => {
     table.setFilter("varID", "=", id);
   });
   table.on("rowSelectionChanged", () => {
+    // skip during initial selectRow — that runs before wakeup and would
+    // wipe unavailable from the sleep textarea before ticks can restore
+    if (unavailableReady) {
+      let cleared = false;
+      table.getRows().forEach((row) => {
+        if (row.isSelected() || !row.getData().unavailable) return;
+        table.updateRow(row.getData().id, { unavailable: "" });
+        cleared = true;
+      });
+      if (cleared) sleepUnavailable();
+    }
     table.redraw(true);
     if (table.getSelectedRows().length) return;
     table.clearFilter(true);
@@ -182,6 +253,13 @@ document.addEventListener("RockGrid:init", (e) => {
         if (selected) table.deselectRow(row);
         else table.selectRow(row);
       });
+    } else if (field === "unavailable") {
+      e.stopPropagation();
+      const row = cell.getRow();
+      if (!row.isSelected()) return;
+      const next = !row.getData().unavailable;
+      table.updateRow(row.getData().id, { unavailable: next || "" });
+      sleepUnavailable();
     }
   });
 
@@ -215,6 +293,10 @@ document.addEventListener("RockGrid:init", (e) => {
         image: imageNumber,
       });
     }
+
+    // unavailable flags (from snapshot — sleep may already have been wiped)
+    applyUnavailable();
+    unavailableReady = true;
   });
   // ### END wakeup
 

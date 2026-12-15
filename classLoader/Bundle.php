@@ -313,7 +313,7 @@ class Bundle extends Wire
           $problems[] = "{$product->title}: no option allowed for required variation \"$title\"";
         }
         if ($group['configured'] && !count($group['options'])) {
-          $problems[] = "{$product->title}: allowed options for \"$title\" are no longer offered by the product";
+          $problems[] = "{$product->title}: allowed options for \"$title\" are unavailable or no longer offered";
         }
       }
     }

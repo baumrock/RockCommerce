@@ -14,6 +14,10 @@ RockCommerce.addComponent("RcVariationOption", {
     return this.$el.classList.contains("rc-active");
   },
 
+  get unavailable() {
+    return this.$el.getAttribute("rc-unavailable") === "1";
+  },
+
   disable(force) {
     let selected = this.variation.numSelected();
     if (!force && selected - 1 < this.variation.minoptions) return;
@@ -22,6 +26,7 @@ RockCommerce.addComponent("RcVariationOption", {
   },
 
   ___enable() {
+    if (this.unavailable) return;
     this.$el.classList.add("rc-active");
     this.variation.optionsChanged();
   },
@@ -32,6 +37,7 @@ RockCommerce.addComponent("RcVariationOption", {
   },
 
   toggle() {
+    if (this.unavailable) return;
     if (this.active) this.disable();
     else {
       let selected = this.variation.numSelected();
